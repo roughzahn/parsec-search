@@ -28,22 +28,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
       - name: Validate Docker build definition
         run: docker buildx build --check .
       - name: Install test dependency
         run: python -m pip install --disable-pip-version-check -r requirements-test.txt
       - name: Compile application and tests
-        run: python -m compileall -q server.py search-cli.py search_core.py embedding_store.py tests
+        run: python -m compileall -q server.py search-cli.py search_core.py embedding_store.py fuzzy_matching.py tests
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Build Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          load: true
-          tags: parsec-search:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        run: docker build --tag parsec-search:ci .

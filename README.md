@@ -105,6 +105,15 @@ The internal endpoints use `Authorization: Bearer <PARSEC_SEARCH_INTERNAL_TOKEN>
 - `POST /internal/v1/library/metadata` — idempotent upsert keyed by normalized relative path.
 - `POST /internal/v1/library/metadata/delete` — idempotent delete by relative path.
 - `POST /internal/v1/library/metadata/search` — exact and token-prefix lookup across title, artist, album, album artist and genre.
+- `POST /internal/v1/library/metadata/search-track` — fuzzy lookup for an explicit artist/title pair using Jaro-Winkler, unrestricted Damerau-Levenshtein and order-independent title token similarity.
+
+Track lookup accepts a structured artist/title pair and returns only candidates that pass independent artist and title thresholds (0.82 each, 0.86 combined). The combined score weights artist similarity at 60% and title similarity at 40%; ties are resolved by relative path. If the two best distinct artist/title pairs score within 0.03 of each other, the response sets ambiguous=true so the Gateway can ask the user instead of starting playback. Duplicate files with the same normalized artist/title tags are not treated as ambiguous. The endpoint is internal and uses the same bearer token.
+
+~~~json
+{"artist":"Designer","title":"Panda","limit":20}
+~~~
+
+This can resolve speech-recognition variants such as Designer to the catalog artist Desiigner, while refusing a candidate if either the artist or title is too dissimilar. The fuzzy lookup reads embedded tags only; it does not infer metadata from filenames or CLAP embeddings.
 
 Metadata upsert example:
 

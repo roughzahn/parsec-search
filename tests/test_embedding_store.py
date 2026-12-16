@@ -283,6 +283,64 @@ class EmbeddingStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.search_metadata("track", 51)
 
+    def test_fuzzy_track_search_finds_designer_as_desiiigner_and_panda(self):
+        self.store.upsert_metadata({
+            "path": "Desiigner/New English/01.flac",
+            "title": "Panda",
+            "artist": "Desiigner",
+            "album": "New English",
+        })
+        self.store.upsert_metadata({
+            "path": "Other Artist/Panda/01.flac",
+            "title": "Panda",
+            "artist": "Other Artist",
+        })
+        matches = self.store.search_track_metadata("Designer", "Panda")
+        self.assertEqual([item["path"] for item in matches["results"]], ["Desiigner/New English/01.flac"])
+        self.assertFalse(matches["ambiguous"])
+
+    def test_fuzzy_track_search_supports_exact_names_and_deterministic_ranking(self):
+        self.store.upsert_metadata({
+            "path": "Artist B/Album/track.flac", "title": "Panda", "artist": "Desiigner"
+        })
+        self.store.upsert_metadata({
+            "path": "Artist A/Album/track.flac", "title": "Panda", "artist": "Desiigner"
+        })
+        matches = self.store.search_track_metadata("Desiigner", "Panda")
+        self.assertEqual([item["path"] for item in matches["results"]], [
+            "Artist A/Album/track.flac", "Artist B/Album/track.flac"
+        ])
+        self.assertFalse(matches["ambiguous"])
+
+    def test_fuzzy_track_search_uses_album_artist_when_track_artist_is_missing(self):
+        self.store.upsert_metadata({
+            "path": "Artist/Album/track.flac",
+            "title": "Panda",
+            "albumArtist": "Desiigner",
+        })
+        matches = self.store.search_track_metadata("Designer", "Panda")
+        self.assertEqual(len(matches["results"]), 1)
+        self.assertEqual(matches["results"][0]["albumArtist"], "Desiigner")
+        self.assertFalse(matches["ambiguous"])
+
+    def test_fuzzy_track_search_marks_close_distinct_candidates_as_ambiguous(self):
+        self.store.upsert_metadata({
+            "path": "Designer/Album/Panda.flac", "title": "Panda", "artist": "Designer"
+        })
+        self.store.upsert_metadata({
+            "path": "Desiigner/Album/Panda.flac", "title": "Panda", "artist": "Desiigner"
+        })
+        matches = self.store.search_track_metadata("Designr", "Panda")
+        self.assertEqual(len(matches["results"]), 2)
+        self.assertTrue(matches["ambiguous"])
+
+    def test_fuzzy_track_search_validates_artist_title_and_limit(self):
+        for artist, title, limit in (("", "Panda", 10), ("Desiigner", "", 10),
+                                     ("Desiigner", "Panda", 0), ("Desiigner", "Panda", 51)):
+            with self.subTest(artist=artist, title=title, limit=limit):
+                with self.assertRaises(ValueError):
+                    self.store.search_track_metadata(artist, title, limit)
+
 
 if __name__ == "__main__":
     unittest.main()

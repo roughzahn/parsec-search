@@ -1,4 +1,4 @@
-FROM pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
+FROM ghcr.io/pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
 
 ARG PARSEC_SOFTWARE_VERSION=dev
 ENV PARSEC_SOFTWARE_VERSION=${PARSEC_SOFTWARE_VERSION}
@@ -14,7 +14,7 @@ WORKDIR /search
 COPY requirements.txt /search/requirements.txt
 RUN pip install --no-cache-dir -r /search/requirements.txt
 
-COPY server.py search_core.py embedding_store.py /search/
+COPY server.py search_core.py embedding_store.py fuzzy_matching.py /search/
 
 ENV HF_HOME=/models/huggingface \
     PYTHONUNBUFFERED=1
