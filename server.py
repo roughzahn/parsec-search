@@ -64,7 +64,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path not in ("/search", "/internal/v1/embeddings", "/internal/v1/embeddings/delete", "/internal/v1/similar",
                         "/internal/v1/library/metadata", "/internal/v1/library/metadata/delete",
-                        "/internal/v1/library/metadata/search", "/internal/v1/library/metadata/by-paths"):
+                        "/internal/v1/library/metadata/search", "/internal/v1/library/metadata/search-track",
+                        "/internal/v1/library/metadata/by-paths"):
             self._send(404, json.dumps({"error": "Not found"}), "application/json")
             return
         if path.startswith("/internal/"):
@@ -112,6 +113,16 @@ class Handler(BaseHTTPRequestHandler):
                 matches = STORE.search_metadata(query, limit)
                 self._send(200, json.dumps({"query": query, "results": matches}, ensure_ascii=True),
                            "application/json; charset=utf-8")
+                return
+            if path == "/internal/v1/library/metadata/search-track":
+                artist = payload.get("artist")
+                title = payload.get("title")
+                limit = payload.get("limit", 20)
+                matches = STORE.search_track_metadata(artist, title, limit)
+                self._send(200, json.dumps({
+                    "query": str(artist).strip() + " " + str(title).strip(),
+                    **matches,
+                }, ensure_ascii=True), "application/json; charset=utf-8")
                 return
             if path == "/internal/v1/library/metadata/by-paths":
                 matches = STORE.get_metadata_by_paths(payload.get("paths"))

@@ -8,6 +8,8 @@ from pathlib import PurePosixPath
 
 import numpy as np
 
+from fuzzy_matching import normalize_text, score_track_match
+
 
 class EmbeddingStore:
     """SQLite source of truth plus an immutable in-memory search snapshot."""
@@ -367,6 +369,54 @@ class EmbeddingStore:
     def metadata_count(self) -> int:
         with self._connect() as connection:
             return connection.execute("SELECT COUNT(*) FROM library_metadata").fetchone()[0]
+
+    def search_track_metadata(self, artist: str, title: str, limit: int = 20):
+        if not isinstance(artist, str) or not artist.strip() or len(artist.strip()) > 300:
+            raise ValueError("artist must contain between 1 and 300 characters")
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 300:
+            raise ValueError("title must contain between 1 and 300 characters")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 50:
+            raise ValueError("limit must be an integer between 1 and 50")
+
+        with self._connect() as connection:
+            rows = connection.execute("""
+                SELECT path, title, artist, album, album_artist, genre, year, track_number,
+                       disc_number, duration_seconds, metadata_hash
+                  FROM library_metadata
+                 WHERE title IS NOT NULL AND (artist IS NOT NULL OR album_artist IS NOT NULL)
+            """).fetchall()
+
+        keys = ("path", "title", "artist", "album", "albumArtist", "genre", "year",
+                "trackNumber", "discNumber", "durationSeconds", "metadataHash")
+        ranked = []
+        for row in rows:
+            item = dict(zip(keys, row))
+            candidate_artists = [value for value in (item["artist"], item["albumArtist"]) if value]
+            best = None
+            for candidate_artist in candidate_artists:
+                score = score_track_match(artist, title, candidate_artist, item["title"])
+                if score is not None and (best is None or score["score"] > best["score"]):
+                    best = score
+            if best is not None:
+                ranked.append((best["score"], item["path"], item))
+
+        ranked.sort(key=lambda candidate: (-candidate[0], candidate[1]))
+        selected = ranked[:limit]
+        ambiguous = False
+        if len(selected) > 1 and selected[0][0] < 0.995:
+            first = selected[0][2]
+            second = selected[1][2]
+            first_artist = normalize_text(first["artist"] or first["albumArtist"])
+            second_artist = normalize_text(second["artist"] or second["albumArtist"])
+            first_title = normalize_text(first["title"])
+            second_title = normalize_text(second["title"])
+            same_recording_tags = first_artist == second_artist and first_title == second_title
+            ambiguous = not same_recording_tags and selected[0][0] - selected[1][0] <= 0.03
+
+        return {
+            "results": [item for _, _, item in selected],
+            "ambiguous": ambiguous,
+        }
 
     def refresh(self, model_id: str, embedding_version: int):
         with self._lock:
